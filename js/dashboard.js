@@ -3,7 +3,14 @@
 const PASSWORD='DRLRsec@1';
 const API='https://script.google.com/macros/s/AKfycbz3kzwWx6_i29wupH2fnuLh8_yo5VONQmN0CK27PYFT72p8i2k3b1_5O_n4Tpfj6ZrgPQ/exec';
 const state={dashboard:{settings:{},sections:{}},master:[],page:'home',q:'',filter:'all',timer:null,visible:[],selected:null};
-
+const BUCKETS = {
+  over:  { l:'Overdue',  c:'m', e:'🟤' },
+  crit:  { l:'Critical', c:'r', e:'🔴' },
+  high:  { l:'High',     c:'o', e:'🟠' },
+  att:   { l:'Attention',c:'y', e:'🟡' },
+  track: { l:'On Track', c:'g', e:'🟢' },
+  unk:   { l:'Unknown',  c:'s', e:'⚪' }
+};
 const $=id=>document.getElementById(id);
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const safe=(v,d='')=>(v===undefined||v===null||String(v).trim()==='')?d:String(v);
