@@ -148,6 +148,7 @@ function home(){
    <div class="sep-actions">
     <button class="sep-btn" onclick="showMasterTasks()">📋 Master Task Register</button>
     <button class="sep-btn ghost" onclick="refreshAll()">🔄 Refresh Data</button>
+    <button class="sep-btn" onclick="location.href='addtask.html'">➕ Add Task</button>
    </div>
   </div>
   <div class="sep-kpis">
