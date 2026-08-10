@@ -174,10 +174,19 @@ function section(name){
 }
 
 function masterFiltered(){
- let rows=sortTasks(state.master);
- if(state.filter!=='all') rows=rows.filter(r=>urgency(r).bucket===state.filter);
- if(state.q) rows=rows.filter(r=>JSON.stringify(r).toLowerCase().includes(state.q.toLowerCase()));
- return rows;
+ const all = Array.isArray(state.master) ? state.master.slice() : [];
+
+ // ALL must always mean the complete Master Task Register.
+ let rows = state.filter === 'all' ? all : all.filter(r => urgency(r).bucket === state.filter);
+
+ // Apply search only after the complete/filter set is established.
+ if(state.q){
+   const q = state.q.toLowerCase();
+   rows = rows.filter(r => JSON.stringify(r).toLowerCase().includes(q));
+ }
+
+ // Sort only for presentation; never remove records.
+ return sortTasks(rows);
 }
 
 function master(){
@@ -187,7 +196,7 @@ function master(){
  const rows=vis.length?vis.map((r,i)=>{ const u=urgency(r), no=field(r,['क्रमांक','ID','Sl','Serial','Serial No.'])||(i+1), task=field(r,['कार्य','Task','Title'])||'—', off=field(r,['संबंधित पदाधिकारी','Responsible Officer/Section','Officer','Section'])||'—', rem=field(r,['अभ्युक्ति','Remarks','Remark'])||'—'; return `<tr class="${u.bucket}" onclick="openTaskByFilteredIndex(${i})"><td>${esc(no)}</td><td><span class="badge ${u.info.c}">${esc(u.info.e)} ${esc(u.info.l)}</span></td><td>${esc(task)}</td><td>${esc(off)}</td><td>${esc(u.date||'—')}</td><td>${esc(remaining(u.days))}</td><td><span class="badge ${u.info.c}">${esc(u.info.l)}</span></td></tr>`; }).join(''):`<tr><td colspan="7"><div class="empty">No tasks match your search/filter.</div></td></tr>`;
  $('content').innerHTML=`
   <div class="sep-panel">
-   <h2>Master Task Register</h2>
+   <h2>Master Task Register <span style="font-size:.9rem;color:var(--mut);font-weight:700;">(${stats.total} tasks)</span></h2>
    <div class="sep-toolbar">
     <input class="sep-input" type="search" placeholder="Search task, officer, date, remarks..." value="${esc(q)}" oninput="__sepSearchMaster(this.value)">
     <button class="sep-btn ghost" onclick="__sepSearchMaster('')">Clear Search</button>
@@ -202,7 +211,10 @@ function master(){
     ${kpi('On Track',stats.track,'g')}
    </div>
    <div class="sep-filters">${filters}</div>
-   <div class="sep-table-wrap">
+   <div style="margin:10px 0 12px;color:var(--mut);font-weight:700;">
+  Showing ${vis.length} of ${stats.total} tasks
+</div>
+<div class="sep-table-wrap">
     <table class="sep-table">
      <thead><tr><th style="width:70px">#</th><th style="width:130px">Priority</th><th>Task</th><th style="width:180px">Officer</th><th style="width:130px">Due Date</th><th style="width:170px">Remaining</th><th style="width:120px">Status</th></tr></thead>
      <tbody>${rows}</tbody>
@@ -276,7 +288,39 @@ function initModal(){
 }
 
 function bind(){
- window.unlock=unlock; window.logout=logout; window.showHome=showHome; window.showSection=showSection; window.showMasterTasks=showMasterTasks; window.refreshAll=refreshAll; window.closeTaskModal=closeTaskModal; window.openTask=openTask; window.openTaskByFilteredIndex=openTaskByFilteredIndex; window.openEditTask=openEditTask; window.openStatusTask=openStatusTask; window.setMasterFilter=setMasterFilter; window.__sepSearchMaster=v=>{ state.q=String(v||''); if(state.page==='master') render(); };
+ window.unlock=unlock; window.logout=logout; window.showHome=showHome; window.showSection=showSection; window.showMasterTasks=showMasterTasks; window.refreshAll=refreshAll; window.closeTaskModal=closeTaskModal; window.openTask=openTask; window.openTaskByFilteredIndex=openTaskByFilteredIndex; window.openEditTask=openEditTask; window.openStatusTask=openStatusTask; window.setMasterFilter=setMasterFilter; window.__sepSearchMaster = v => {
+  state.q = String(v || '');
+
+  if (state.page !== 'master') return;
+
+  const vis = masterFiltered();
+  state.visible = vis;
+
+  const tbody = document.querySelector('.sep-table tbody');
+
+  // Do NOT call render() here.
+  // Re-rendering the whole page destroys the search input and loses focus.
+  if (!tbody) return;
+
+  tbody.innerHTML = vis.length
+    ? vis.map((r, i) => {
+        const u = urgency(r);
+        const no = field(r, ['क्रमांक','Task ID','ID','Sl','Serial','Serial No.']) || (i + 1);
+        const task = field(r, ['कार्य','Task','Title']) || '—';
+        const off = field(r, ['संबंधित पदाधिकारी','Responsible Officer/Section','Officer','Section']) || '—';
+
+        return `<tr class="${u.bucket}" onclick="openTaskByFilteredIndex(${i})">
+          <td>${esc(no)}</td>
+          <td><span class="badge ${u.info.c}">${esc(u.info.e)} ${esc(u.info.l)}</span></td>
+          <td>${esc(task)}</td>
+          <td>${esc(off)}</td>
+          <td>${esc(u.date || '—')}</td>
+          <td>${esc(remaining(u.days))}</td>
+          <td><span class="badge ${u.info.c}">${esc(u.info.l)}</span></td>
+        </tr>`;
+      }).join('')
+    : `<tr><td colspan="7"><div class="empty">No tasks match your search/filter.</div></td></tr>`;
+};
  const pw=$('pw'); if(pw) pw.addEventListener('keydown',e=>{ if(e.key==='Enter') unlock(); });
  document.addEventListener('keydown',e=>{ if(e.key==='Escape') closeTaskModal(); });
 }
