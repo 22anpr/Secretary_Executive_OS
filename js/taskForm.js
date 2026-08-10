@@ -2,7 +2,7 @@
   'use strict';
 
   function apiUrl() {
-    return window.SEP_API_URL || 'YOUR_APPS_SCRIPT_WEBAPP_URL';
+    return window.SEP_API_URL || 'https://script.google.com/macros/s/AKfycbz3kzwWx6_i29wupH2fnuLh8_yo5VONQmN0CK27PYFT72p8i2k3b1_5O_n4Tpfj6ZrgPQ/exec';
   }
 
   function todayISO() {
@@ -179,8 +179,7 @@
   async function submitPayload(payload) {
     const res = await fetch(apiUrl(), {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(payload)
+      body: new URLSearchParams(payload)
     });
     const data = await res.json();
     if (!data.ok) throw new Error(data.error || 'Save failed');
