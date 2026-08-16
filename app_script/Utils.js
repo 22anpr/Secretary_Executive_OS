@@ -14,7 +14,7 @@ var SEP = {
     'Created By', 'Created On', 'Last Edited By', 'Last Edited On'
   ],
 
-  USER_HEADERS: ['Username', 'PasswordHash', 'Name', 'Designation', 'Role', 'Active'],
+  USER_HEADERS: ['Username', 'PasswordHash', 'Name', 'Designation', 'Role', 'Active', 'Password'],
   AUDIT_HEADERS: ['Timestamp', 'User', 'Action', 'Task ID', 'Field', 'Old Value', 'New Value'],
   SETTINGS_HEADERS: ['Key', 'Value'],
   TASK_UPDATE_HEADERS: ['Update ID', 'Task ID', 'Status', 'Progress %', 'Remarks', 'Updated By', 'Updated On'],

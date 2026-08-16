@@ -177,10 +177,30 @@
   }
 
   async function submitPayload(payload) {
+    const task = (payload && payload.task && typeof payload.task === 'object')
+      ? payload.task
+      : {};
+
+    const formBody = new URLSearchParams({
+      action: String(payload.action || ''),
+      token: String(payload.token || ''),
+      taskId: String(task.taskId || ''),
+      task: String(task.task || ''),
+      officer: String(task.officer || ''),
+      section: String(task.section || ''),
+      priority: String(task.priority || 'Medium'),
+      taskDate: String(task.taskDate || ''),
+      targetDate: String(task.targetDate || ''),
+      status: String(task.status || 'Pending'),
+      progress: String(task.progress || ''),
+      remarks: String(task.remarks || '')
+    });
+
     const res = await fetch(apiUrl(), {
       method: 'POST',
-      body: new URLSearchParams(payload)
+      body: formBody
     });
+
     const data = await res.json();
     if (!data.ok) throw new Error(data.error || 'Save failed');
     return data;

@@ -1,6 +1,6 @@
 (function(){
 'use strict';
-const PASSWORD='DRLRsec@1';
+const PASSWORD='Bihar@SEP';
 const API = 'https://script.google.com/macros/s/AKfycbz3kzwWx6_i29wupH2fnuLh8_yo5VONQmN0CK27PYFT72p8i2k3b1_5O_n4Tpfj6ZrgPQ/exec';
 const state={dashboard:{settings:{},sections:{}},master:[],page:'home',q:'',filter:'all',timer:null,visible:[],selected:null};
 const BUCKETS = {

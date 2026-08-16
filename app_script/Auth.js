@@ -10,9 +10,20 @@ function auth_(body) {
   if (!user) return { ok: false, error: 'Invalid credentials' };
   if (String(user.Active).toLowerCase() !== 'yes') return { ok: false, error: 'User is disabled' };
 
-  var passwordHash = hash_(password);
-  if (passwordHash !== String(user.PasswordHash || '')) {
-    return { ok: false, error: 'Invalid credentials' };
+  // Backward-compatible password handling:
+  // 1. If Password is populated in Users sheet, use it directly.
+  // 2. Otherwise fall back to the existing PasswordHash.
+  var plainPassword = String(user.Password || '');
+
+  if (plainPassword !== '') {
+    if (password !== plainPassword) {
+      return { ok: false, error: 'Invalid credentials' };
+    }
+  } else {
+    var passwordHash = hash_(password);
+    if (passwordHash !== String(user.PasswordHash || '')) {
+      return { ok: false, error: 'Invalid credentials' };
+    }
   }
 
   var token = Utilities.getUuid();
