@@ -6,11 +6,12 @@ const state={dashboard:{settings:{},sections:{}},master:[],page:'home',q:'',filt
 const BUCKETS = {
   done:  { l:'Completed', c:'t', e:'✅' },
   over:  { l:'Overdue',  c:'m', e:'🟤' },
-  crit:  { l:'Critical', c:'r', e:'🔴' },
-  high:  { l:'High',     c:'o', e:'🟠' },
-  att:   { l:'Attention',c:'y', e:'🟡' },
+  today: { l:'Due Today', c:'y', e:'📅' },
+  crit:  { l:'Due Soon', c:'y', e:'⏳' },
+  high:  { l:'Upcoming', c:'s', e:'🗓️' },
+  att:   { l:'Due in 15–30 Days',c:'s', e:'📆' },
   track: { l:'On Track', c:'g', e:'🟢' },
-  unk:   { l:'Unknown',  c:'s', e:'⚪' }
+  unk:   { l:'No Date',   c:'s', e:'⚪' }
 };
 const $=id=>document.getElementById(id);
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -102,14 +103,14 @@ function dateVal(s){
  const d=new Date(t); return isNaN(d) ? null : d;
 }
 function daysLeft(s){ const d=dateVal(s); if(!d) return null; d.setHours(0,0,0,0); const t=new Date(); t.setHours(0,0,0,0); return Math.round((d-t)/86400000); }
-function bucket(days){ if(days===null) return 'unk'; if(days<0) return 'over'; if(days<=6) return 'crit'; if(days<=14) return 'high'; if(days<=30) return 'att'; return 'track'; }
+function bucket(days){ if(days===null) return 'unk'; if(days<0) return 'over'; if(days===0) return 'today'; if(days<=6) return 'crit'; if(days<=14) return 'high'; if(days<=30) return 'att'; return 'track'; }
 function bucketInfo(b){ return BUCKETS[b]||{l:'Unknown',c:'s',e:'⚪'}; }
-function urgency(row){ const dt=safe(field(row,['Due Date','Target Date','इंट्री की तिथि','Date','तिथि'])); const d=daysLeft(dt); const completed=field(row,['Status','Current Status','स्थिति']).trim().toLowerCase()==='completed'; const b=completed?'done':bucket(d); const i=bucketInfo(b); return {date:dt,days:d,bucket:b,info:i}; }
+function urgency(row){ const dt=safe(field(row,['Due Date','Target Date','लक्ष्य तिथि'])); const d=daysLeft(dt); const completed=field(row,['Status','Current Status','स्थिति']).trim().toLowerCase()==='completed'; const b=completed?'done':bucket(d); const i=bucketInfo(b); return {date:dt,days:d,bucket:b,info:i}; }
 function remaining(days,completed=false){ if(completed) return 'Completed'; if(days===null) return 'No date'; if(days<0) return `Overdue by ${Math.abs(days)} day${Math.abs(days)===1?'':'s'}`; if(days===0) return 'Due today'; if(days===1) return '1 day left'; return `${days} days left`; }
 function taskIdOf(task){ return field(task,['Task ID','क्रमांक','ID','Sl','Serial','Serial No.']) || ''; }
 function field(row,names){ for(const n of names){ const v=row&&row[n]; if(v!==undefined&&v!==null&&String(v).trim()!=='') return String(v); } return ''; }
-function countTasks(list){ const x={total:0,done:0,over:0,crit:0,high:0,att:0,track:0,unk:0}; (list||[]).forEach(r=>{ x.total++; x[urgency(r).bucket]++; }); return x; }
-function sortTasks(list){ const rank={over:0,crit:1,high:2,att:3,track:4,done:5,unk:6}; return (list||[]).slice().sort((a,b)=>{ const ua=urgency(a), ub=urgency(b); const ra=rank[ua.bucket]??7, rb=rank[ub.bucket]??7; if(ra!==rb) return ra-rb; const da=ua.days??9999, db=ub.days??9999; if(da!==db) return da-db; const ia=parseInt(field(a,['क्रमांक','ID','Sl','Serial','Serial No.'])||'9999',10), ib=parseInt(field(b,['क्रमांक','ID','Sl','Serial','Serial No.'])||'9999',10); return ia-ib; }); }
+function countTasks(list){ const x={total:0,done:0,over:0,today:0,crit:0,high:0,att:0,track:0,unk:0}; (list||[]).forEach(r=>{ x.total++; x[urgency(r).bucket]++; }); return x; }
+function sortTasks(list){ const rank={over:0,today:1,crit:2,high:3,att:4,track:5,done:6,unk:7}; return (list||[]).slice().sort((a,b)=>{ const ua=urgency(a), ub=urgency(b); const ra=rank[ua.bucket]??7, rb=rank[ub.bucket]??7; if(ra!==rb) return ra-rb; const da=ua.days??9999, db=ub.days??9999; if(da!==db) return da-db; const ia=parseInt(field(a,['क्रमांक','ID','Sl','Serial','Serial No.'])||'9999',10), ib=parseInt(field(b,['क्रमांक','ID','Sl','Serial','Serial No.'])||'9999',10); return ia-ib; }); }
 function items(){ return Object.keys(state.dashboard.sections||{}); }
 
 function setLoading(msg){ const c=$('content'); if(c) c.innerHTML=`<div class="card"><h2>${esc(msg||'Loading...')}</h2></div>`; }
@@ -145,18 +146,22 @@ function kpi(label,val,cls){ return `<div class="sep-kpi ${cls||''}"><div class=
 function home(){
  const keys=items(); const homeKey=keys.find(k=>/home/i.test(k))||keys[0]||''; const homeItems=state.dashboard.sections?.[homeKey]||[];
  const stats=countTasks(state.master);
- const ranked=sortTasks(state.master), critical=[], high=[];
- for(const task of ranked){
-  const bucket=urgency(task).bucket;
-  if(bucket==='crit')critical.push(task);
-  else if(bucket==='high')high.push(task);
- }
- // Keep both tiers visible when both have items, while showing at most six cards.
- const criticalCount=Math.min(critical.length,Math.max(3,6-high.length));
- const alerts=[...critical.slice(0,criticalCount),...high.slice(0,6-criticalCount)];
+ const ranked=sortTasks(state.master).filter(task=>urgency(task).bucket!=='done');
+ const priority=task=>window.SEPReview?.priority(task)||({critical:'Critical',high:'High'}[field(task,['Priority','प्राथमिकता']).trim().toLowerCase()]||'Normal');
+ const critical=ranked.filter(task=>priority(task)==='Critical');
+ const high=ranked.filter(task=>priority(task)==='High');
+ const alerts=[...critical,...high].slice(0,6);
+ const deadlines=ranked.filter(task=>['today','crit','high'].includes(urgency(task).bucket));
+ const card=(r,showPriority)=>{
+  const u=urgency(r), p=priority(r), idx=state.master.indexOf(r);
+  const task=field(r,['कार्य','Task','Title'])||'—', off=field(r,['संबंधित पदाधिकारी','Responsible Officer/Section','Officer','Section'])||'—';
+  const priorityClass={Critical:'pri-critical',High:'pri-high',Normal:'pri-normal'}[p];
+  return `<div class="alert" onclick="openTask(${idx})" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();openTask(${idx});}" role="button" tabindex="0"><div class="h">${showPriority?`<span class="badge ${priorityClass}">${esc(p)}</span>`:''}<span class="badge ${u.info.c}">${esc(u.info.l)}</span><span class="badge s">#${esc(taskIdOf(r)||'—')}</span></div><div class="t">${esc(task)}</div><div class="m"><strong>Officer:</strong> ${esc(off)}<br><strong>Remaining:</strong> ${esc(remaining(u.days))}</div></div>`;
+ };
  const secCards=keys.map(k=>{ const n=(state.dashboard.sections?.[k]||[]).length; return `<div class="sep-card" onclick='showSection(${JSON.stringify(k)})'><div class="t">${esc(k)}</div><div class="m">${n} item(s)</div><div class="sep-chip primary">Open</div></div>`; }).join('');
  const notes=homeItems.length?homeItems.map((x,i)=>`<div class="sep-list-item"><div class="n">${i+1}</div><div class="t">${esc(x)}</div></div>`).join(''):`<div class="empty">Home section is empty.</div>`;
- const alertCards=alerts.length?alerts.map(r=>{ const u=urgency(r), task=field(r,['कार्य','Task','Title'])||'—', off=field(r,['संबंधित पदाधिकारी','Responsible Officer/Section','Officer','Section'])||'—', no=taskIdOf(r)||'—'; return `<div class="alert" onclick="openTask(${state.master.indexOf(r)})" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();openTask(${state.master.indexOf(r)});}" role="button" tabindex="0"><div class="h"><span class="badge ${u.info.c}">${u.info.e} ${u.info.l}</span><span class="badge s">#${esc(no)}</span></div><div class="t">${esc(task)}</div><div class="m"><strong>Officer:</strong> ${esc(off)}<br><strong>Remaining:</strong> ${esc(remaining(u.days))}</div></div>`; }).join(''):`<div class="empty">No open Critical or High tasks due in the next 14 days.</div>`;
+ const alertCards=alerts.length?alerts.map(r=>card(r,true)).join(''):'<div class="empty">No open tasks marked Critical or High.</div>';
+ const deadlineCards=deadlines.length?deadlines.slice(0,6).map(r=>card(r,true)).join(''):'<div class="empty">No open tasks due in the next 14 days.</div>';
  $('content').innerHTML=`
   <div class="sep-hero">
    <h2>${esc(greet())}</h2>
@@ -171,12 +176,12 @@ function home(){
    ${kpi('Total Tasks',stats.total,'s')}
    ${kpi('Completed',stats.done,'t')}
    ${kpi('Overdue',stats.over,'m')}
-   ${kpi('Critical',stats.crit,'r')}
-   ${kpi('High',stats.high,'o')}
-   ${kpi('Attention',stats.att,'y')}
-   ${kpi('On Track',stats.track,'g')}
+   ${kpi('Due Today',stats.today,'y')}
+   ${kpi('Due Soon (1–6 days)',stats.crit,'y')}
+   ${kpi('Upcoming (7–14 days)',stats.high,'s')}
   </div>
-  <div class="sep-panel"><h2>Top Alerts</h2><div class="alerts">${alertCards}</div></div>
+  <div class="sep-panel" id="topAlerts"><h2>Top Alerts</h2><p>Open tasks marked Critical or High in Add/Edit.</p><div class="alerts">${alertCards}</div>${critical.length+high.length>6?'<p>Showing the first 6. Use the Priority filter in the Master Task Register to see all.</p>':''}</div>
+  <div class="sep-panel" id="deadlines" style="margin-top:16px;"><h2>Deadlines</h2><p>Next 14 days, regardless of priority. Overdue is counted separately above.</p><div class="alerts">${deadlineCards}</div>${deadlines.length>6?'<p>Showing the next 6. Use the deadline filters in the Master Task Register to see all.</p>':''}</div>
   <div class="sep-panel" style="margin-top:16px;"><h2>Home Notes</h2><div class="sep-list">${notes}</div></div>
   <div class="sep-panel" style="margin-top:16px;"><h2>Sections</h2><div class="sep-grid">${secCards}</div></div>
  `;
@@ -208,7 +213,7 @@ function masterFilteredLegacy(){
 function masterLegacy(){
  const all=state.master||[], vis=masterFilteredLegacy(); state.visible=vis;
  const stats=countTasks(all); const q=state.q.trim();
- const filters=['all','done','over','crit','high','att','track','unk'].map(f=>{ const m=BUCKETS_MAP(f); return `<button class="sep-filter ${state.filter===f?'active':''}" onclick="setMasterFilter('${f}')">${esc(f==='all'?'All':`${m.e} ${m.l}`)}</button>`; }).join('');
+ const filters=['all','done','over','today','crit','high','att','track','unk'].map(f=>{ const m=BUCKETS_MAP(f); return `<button class="sep-filter ${state.filter===f?'active':''}" onclick="setMasterFilter('${f}')">${esc(f==='all'?'All':`${m.e} ${m.l}`)}</button>`; }).join('');
  const rows=vis.length?vis.map((r,i)=>{ const u=urgency(r), no=field(r,['क्रमांक','Task ID','ID','Sl','Serial','Serial No.'])||(i+1), task=field(r,['कार्य','Task','Title'])||'—', off=field(r,['संबंधित पदाधिकारी','Responsible Officer/Section','Officer','Section'])||'—'; return `<tr class="${u.bucket}" onclick="openTaskByFilteredIndex(${i})"><td>${esc(no)}</td><td><span class="badge ${u.info.c}">${esc(u.info.e)} ${esc(u.info.l)}</span></td><td>${esc(task)}</td><td>${esc(off)}</td><td>${esc(u.date||'—')}</td><td>${esc(remaining(u.days,u.bucket==='done'))}</td><td><span class="badge ${u.info.c}">${esc(u.info.l)}</span></td></tr>`; }).join(''):`<tr><td colspan="7"><div class="empty">No tasks match your search/filter.</div></td></tr>`;
  $('content').innerHTML=`
   <div class="sep-panel">
@@ -222,9 +227,9 @@ function masterLegacy(){
     ${kpi('Total',stats.total,'s')}
     ${kpi('Completed',stats.done,'t')}
     ${kpi('Overdue',stats.over,'m')}
-    ${kpi('Critical',stats.crit,'r')}
-    ${kpi('High',stats.high,'o')}
-    ${kpi('Attention',stats.att,'y')}
+    ${kpi('Due Soon',stats.crit,'y')}
+    ${kpi('Upcoming',stats.high,'s')}
+    ${kpi('Due in 15–30 Days',stats.att,'s')}
     ${kpi('On Track',stats.track,'g')}
    </div>
    <div class="sep-filters">${filters}</div>
@@ -305,7 +310,7 @@ function master(){
  if(!window.SEPReview||!window.SEPReports)return masterLegacy();
  const R=window.SEPReview,all=(state.master||[]).filter(t=>!R.isArchived(t)),vis=masterFiltered();state.visible=vis;
  const stats=countTasks(all), q=state.q.trim();
- const filters=['all','done','over','crit','high','att','track','unk'].map(f=>{
+ const filters=['all','done','over','today','crit','high','att','track','unk'].map(f=>{
    const m=BUCKETS_MAP(f);return '<button class="sep-filter '+(state.filter===f?'active':'')+'" onclick="setMasterFilter(\''+f+'\')">'+esc(f==='all'?'All Tasks':m.e+' '+m.l)+'</button>';
  }).join('');
  const sections=[...new Set(all.map(t=>R.section(t)).filter(x=>!R.SECTIONS.includes(x)))].sort(R.compareSection);
