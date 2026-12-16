@@ -11,7 +11,13 @@
   <script src="js/taskForm.js"></script>
 </head>
 <body style="margin:0">
-  <div id="sepRoot"></div>
+  <nav aria-label="Updated departmental officer tools" style="display:flex;flex-wrap:wrap;align-items:center;gap:8px 14px;padding:10px 16px;background:#eef4fb;color:#12304c;font:15px system-ui,sans-serif;border-bottom:1px solid #bbcfe3">
+  <strong>Updated Officer Portal</strong>
+  <a id="sepUpdatedWorkflow" href="./officers/addtask.html" style="color:#064c91;font-weight:650">Open updated Add Task</a>
+  <a href="./officers/" style="color:#064c91">Open Master Task Register</a>
+  <span>Use your existing officer login. The current form remains available below.</span>
+</nav>
+<div id="sepRoot"></div>
   <script>
     document.addEventListener('DOMContentLoaded', function () {
       SEPTaskApp.init('sepRoot', { mode: 'create' });
