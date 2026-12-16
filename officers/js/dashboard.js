@@ -423,7 +423,7 @@ function bind(){
 }
 async function init(){
  styles(); initModal(); bind();
- sessionStorage.removeItem('sep_login');
+ // The officer session is independent from the legacy read-only login.
  if(window.SEPAuth.getSession()?.token){
    try{await openAuthenticated();return;}catch(e){window.SEPAuth.clearSession();}
  }
