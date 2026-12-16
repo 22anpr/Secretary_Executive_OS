@@ -2,7 +2,7 @@
 'use strict';
 const PASSWORD='Bihar@SEP';
 const API = 'https://script.google.com/macros/s/AKfycbz3kzwWx6_i29wupH2fnuLh8_yo5VONQmN0CK27PYFT72p8i2k3b1_5O_n4Tpfj6ZrgPQ/exec';
-const state={dashboard:{settings:{},sections:{}},master:[],page:'home',q:'',filter:'all',timer:null,visible:[],selected:null};
+const state={dashboard:{settings:{},sections:{}},master:[],page:'home',q:'',filter:'all',priorityFilter:'all',sectionFilter:'all',officerFilter:'all',sortMode:'priorityDue',reportMode:'priority',groupMode:'none',timer:null,visible:[],selected:null};
 const BUCKETS = {
   done:  { l:'Completed', c:'t', e:'✅' },
   over:  { l:'Overdue',  c:'m', e:'🟤' },
@@ -85,6 +85,11 @@ nav button.sep-logout{background:#fff6f6;color:var(--r);border-color:#ffd0d5}
 .modal-body{padding:16px 18px 18px}.dgrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:12px}
 .detail{background:#fbfdff;border:1px solid #e6edf7;border-radius:16px;padding:14px}.detail .l{color:var(--mut);font-size:.8rem;font-weight:900;text-transform:uppercase;letter-spacing:.08em}.detail .v{margin-top:7px;line-height:1.6;font-weight:700}
 .dtable{width:100%;border-collapse:collapse;margin-top:12px;border:1px solid #e6edf7;border-radius:14px;overflow:hidden}.dtable th,.dtable td{padding:10px 12px;text-align:left;border-bottom:1px solid #edf2f8;vertical-align:top}.dtable th{width:34%;color:var(--p);background:#f8fbff}
+.sep-group-toggle{border:0;border-radius:6px;background:transparent;color:inherit;font:inherit;text-align:left;letter-spacing:inherit;text-transform:inherit;cursor:pointer;white-space:nowrap;padding:4px 5px;margin:-4px -5px}.sep-group-toggle:hover,.sep-group-toggle[aria-pressed="true"]{background:#e6eefc}.sep-group-toggle:focus-visible,.sep-group-clear:focus-visible{outline:2px solid #1264c7;outline-offset:2px}.sep-group-arrow{font-size:.84em;margin-left:.3em}.sep-table tbody .sep-group-row{cursor:default}.sep-table .sep-group-row th{padding:9px 12px;background:#eaf1fd;color:var(--p);text-align:left;border-block:1px solid #c9d8ef}.sep-group-count{font-size:.82em;color:#425b82;margin-left:.65em;font-weight:600}.sep-group-summary{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin:10px 0 12px;color:var(--mut);font-weight:700}.sep-group-hint{font-size:.88rem;font-weight:400}.sep-group-clear{border:1px solid var(--bd);border-radius:999px;background:#fff;color:var(--p);font:inherit;font-size:.83rem;padding:4px 9px;cursor:pointer}.sep-group-clear[hidden]{display:none}
+.sep-rev-controls{display:flex;flex-wrap:wrap;gap:9px;align-items:center;margin:12px 0}.sep-rev-controls label{font-size:.85rem;color:#485d76;font-weight:800}.sep-rev-controls select{border:1px solid #cad7e8;border-radius:10px;background:#fff;color:#1b3155;max-width:220px;padding:9px;font-size:.9rem}
+.sep-report-center{border:1px solid #d0dfef;border-radius:14px;background:#f4f8ff;padding:12px;margin:12px 0}.sep-report-center h3{margin:0 0 10px;color:#103c80;font-size:1.05rem}
+.sep-table tbody tr.priority-critical{box-shadow:inset 5px 0 0 #bf2424;background:#fff0f0}.sep-table tbody tr.priority-high{box-shadow:inset 5px 0 0 #e57813;background:#fff5e9}.sep-table tbody tr.priority-normal{box-shadow:inset 5px 0 0 #218549}
+.badge.pri-critical{background:#ffe7e7;color:#b42318;border-color:#ffc2c2}.badge.pri-high{background:#fff1de;color:#ac5700;border-color:#ffd59b}.badge.pri-normal{background:#eaf8ee;color:#17753b;border-color:#b9e2c7}
 @media (max-width:720px){#app{padding:12px}.sep-header{top:8px;padding:16px;border-radius:18px}.sep-header h1{font-size:1.28rem}.modal-card{width:calc(100vw - 14px);margin:7px auto;max-height:calc(100vh - 14px)}}
 `;
  document.head.appendChild(css);
@@ -116,7 +121,7 @@ async function loadData(){
  if(!a.ok) throw new Error('Dashboard API error'); if(!b.ok) throw new Error('MasterTasks API error');
  const dash=await a.json(), mt=await b.json();
  state.dashboard={lastUpdated:dash?.settings?.LastUpdated||'', updatedBy:dash?.settings?.UpdatedBy||'', settings:dash?.settings||{}, sections:dash?.sections||{}};
- state.master=Array.isArray(mt)?mt:[];
+ state.master=(Array.isArray(mt)?mt:[]).filter(t=>!window.SEPReview?.isArchived(t));
  clearInterval(state.timer);
  const sec=parseInt(state.dashboard.settings.AutoRefresh||'60',10);
  if(Number.isFinite(sec)&&sec>0){
@@ -175,7 +180,7 @@ function section(name){
  $('content').innerHTML=`<div class="sep-panel"><h2>${esc(name)}</h2><div class="sep-list">${list}</div></div>`;
 }
 
-function masterFiltered(){
+function masterFilteredLegacy(){
  const all = Array.isArray(state.master) ? state.master.slice() : [];
 
  // ALL must always mean the complete Master Task Register.
@@ -191,8 +196,8 @@ function masterFiltered(){
  return sortTasks(rows);
 }
 
-function master(){
- const all=state.master||[], vis=masterFiltered(); state.visible=vis;
+function masterLegacy(){
+ const all=state.master||[], vis=masterFilteredLegacy(); state.visible=vis;
  const stats=countTasks(all); const q=state.q.trim();
  const filters=['all','done','over','crit','high','att','track','unk'].map(f=>{ const m=BUCKETS_MAP(f); return `<button class="sep-filter ${state.filter===f?'active':''}" onclick="setMasterFilter('${f}')">${esc(f==='all'?'All':`${m.e} ${m.l}`)}</button>`; }).join('');
  const rows=vis.length?vis.map((r,i)=>{ const u=urgency(r), no=field(r,['क्रमांक','Task ID','ID','Sl','Serial','Serial No.'])||(i+1), task=field(r,['कार्य','Task','Title'])||'—', off=field(r,['संबंधित पदाधिकारी','Responsible Officer/Section','Officer','Section'])||'—'; return `<tr class="${u.bucket}" onclick="openTaskByFilteredIndex(${i})"><td>${esc(no)}</td><td><span class="badge ${u.info.c}">${esc(u.info.e)} ${esc(u.info.l)}</span></td><td>${esc(task)}</td><td>${esc(off)}</td><td>${esc(u.date||'—')}</td><td>${esc(remaining(u.days,u.bucket==='done'))}</td><td><span class="badge ${u.info.c}">${esc(u.info.l)}</span></td></tr>`; }).join(''):`<tr><td colspan="7"><div class="empty">No tasks match your search/filter.</div></td></tr>`;
@@ -226,6 +231,126 @@ function master(){
   </div>
  `;
 }
+
+function masterFiltered(){
+ const R=window.SEPReview;
+ let rows=(Array.isArray(state.master)?state.master:[]).filter(t=>!R.isArchived(t));
+ if(state.filter!=='all')rows=rows.filter(t=>urgency(t).bucket===state.filter);
+ if(state.priorityFilter!=='all')rows=rows.filter(t=>R.priority(t)===state.priorityFilter);
+ if(state.sectionFilter!=='all')rows=rows.filter(t=>R.section(t)===state.sectionFilter);
+ if(state.officerFilter!=='all')rows=rows.filter(t=>R.officer(t)===state.officerFilter);
+ if(state.q){const q=state.q.toLowerCase();rows=rows.filter(t=>JSON.stringify(t).toLowerCase().includes(q));}
+ return R.sort(rows,state.sortMode);
+}
+function masterRowsHTML(rows,offset=0){
+ const R=window.SEPReview;
+ return rows.length?rows.map((t,i)=>{
+  const u=urgency(t),p=R.priority(t),cl='pri-'+p.toLowerCase();
+  const sta=R.status(t),isDone=sta.toLowerCase()==='completed';
+  return '<tr class="priority-'+p.toLowerCase()+'" onclick="openTaskByFilteredIndex('+(offset+i)+')">'+
+   '<td>'+esc(R.id(t)||String(offset+i+1))+'</td><td><span class="badge '+cl+'">'+esc(p)+'</span></td>'+
+   '<td>'+esc(R.text(t)||'—')+'</td><td>'+esc(R.officer(t))+'</td><td>'+esc(R.section(t))+'</td>'+
+   '<td>'+esc(R.fmtDate(R.due(t)))+'</td><td>'+esc(remaining(u.days,isDone))+'</td>'+
+   '<td><span class="badge '+(isDone?'t':'s')+'">'+esc(sta)+'</span></td></tr>';
+ }).join(''):'<tr><td colspan="8"><div class="empty">No tasks match your search/filter.</div></td></tr>';
+}
+function masterTableRows(rows){
+ const mode=state.groupMode;
+ if(mode==='none'||!rows.length){state.visible=rows;return masterRowsHTML(rows);}
+ const groups=new Map(),R=window.SEPReview;
+ const key=mode==='section'?R.section:R.officer;
+ for(const task of rows){const label=key(task);if(!groups.has(label))groups.set(label,[]);groups.get(label).push(task);}
+ const names=[...groups.keys()].sort(mode==='section'?R.compareSection:(a,b)=>a.localeCompare(b,'en',{numeric:true}));
+ state.visible=[];
+ return names.map(name=>{
+  const tasks=groups.get(name),offset=state.visible.length;
+  state.visible.push(...tasks);
+  return '<tr class="sep-group-row"><th colspan="8" scope="row">'+esc(name)+' <span class="sep-group-count">'+tasks.length+(tasks.length===1?' task':' tasks')+'</span></th></tr>'+masterRowsHTML(tasks,offset);
+ }).join('');
+}
+function groupLabel(){return state.groupMode==='section'?'Section':state.groupMode==='officer'?'Officer':'';}
+function groupHeader(mode,label){
+ const pressed=state.groupMode===mode;
+ return '<th scope="col"><button type="button" class="sep-group-toggle" data-group-mode="'+mode+'" onclick="setMasterGroup(\''+mode+'\')" aria-pressed="'+pressed+'" aria-controls="sepMasterRows" title="Group tasks by '+label+'">'+label+'<span class="sep-group-arrow" aria-hidden="true">▤</span></button></th>';
+}
+function refreshMasterRows(){
+ if(state.page!=='master')return;
+ const vis=masterFiltered(),label=groupLabel(),body=$('sepMasterRows');
+ if(body)body.innerHTML=masterTableRows(vis);
+ const count=$('sepResultsCount');
+ if(count)count.textContent='Showing '+vis.length+' of '+state.master.filter(t=>!window.SEPReview.isArchived(t)).length+' tasks'+(label?' · Grouped by '+label:'');
+ const clear=$('sepClearMasterGroup');
+ if(clear)clear.hidden=!label;
+ document.querySelectorAll('[data-group-mode]').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.groupMode===state.groupMode)));
+}
+function setMasterGroup(mode){
+ if(!['none','section','officer'].includes(mode))return;
+ state.groupMode=state.groupMode===mode?'none':mode;
+ refreshMasterRows();
+ if(mode==='none')document.querySelector('[data-group-mode="section"]')?.focus();
+}
+function selectHtml(id,options,current,handler){
+ return '<select id="'+id+'" aria-label="'+esc(id)+'" onchange="'+handler+'">'+options.map(([v,label])=>'<option value="'+esc(v)+'" '+(v===current?'selected':'')+'>'+esc(label)+'</option>').join('')+'</select>';
+}
+function master(){
+ if(!window.SEPReview||!window.SEPReports)return masterLegacy();
+ const R=window.SEPReview,all=(state.master||[]).filter(t=>!R.isArchived(t)),vis=masterFiltered();state.visible=vis;
+ const stats=countTasks(all), q=state.q.trim();
+ const filters=['all','done','over','crit','high','att','track','unk'].map(f=>{
+   const m=BUCKETS_MAP(f);return '<button class="sep-filter '+(state.filter===f?'active':'')+'" onclick="setMasterFilter(\''+f+'\')">'+esc(f==='all'?'All Tasks':m.e+' '+m.l)+'</button>';
+ }).join('');
+ const sections=[...new Set(all.map(t=>R.section(t)).filter(x=>!R.SECTIONS.includes(x)))].sort(R.compareSection);
+ const secOpts=[['all','All Sections'],...R.SECTIONS.map(x=>[x,x]),...sections.map(x=>[x,x])];
+ const officers=[...new Set(all.map(t=>R.officer(t)))].sort((a,b)=>a.localeCompare(b,'en',{numeric:true}));
+ const offOpts=[['all','All Officers'],...officers.map(x=>[x,x])];
+ const priorityOpts=[['all','All Priorities'],...R.LEVELS.map(x=>[x,x])];
+ const sortOpts=[['priorityDue','Priority → Due Date'],['prioritySection','Priority → Section'],['priorityOfficer','Priority → Officer']];
+ const reportOpts=[['priority','Priority List'],['section','Section-wise'],['officer','Officer-wise']];
+ $('content').innerHTML=`
+ <div class="sep-panel">
+  <h2>Master Task Register <span style="font-size:.9rem;color:var(--mut);font-weight:700;">(${stats.total} tasks)</span></h2>
+  <div class="sep-toolbar">
+   <input id="sepSearchInput" class="sep-input" type="search" placeholder="Search task, officer, section, remarks..." value="${esc(q)}" oninput="__sepSearchMaster(this.value)">
+   <button class="sep-btn ghost" onclick="__sepSearchMaster('');document.getElementById('sepSearchInput').value=''">Clear Search</button>
+   <button class="sep-btn" onclick="showHome()">Back to Home</button>
+  </div>
+  <div class="sep-rev-controls">
+   <label>Priority ${selectHtml('sepPriorityFilter',priorityOpts,state.priorityFilter,"updateMasterField('priorityFilter',this.value)")}</label>
+   <label>Section ${selectHtml('sepSectionFilter',secOpts,state.sectionFilter,"updateMasterField('sectionFilter',this.value)")}</label>
+   <label>Officer ${selectHtml('sepOfficerFilter',offOpts,state.officerFilter,"updateMasterField('officerFilter',this.value)")}</label>
+   <label>Sort ${selectHtml('sepSortMode',sortOpts,state.sortMode,"updateMasterField('sortMode',this.value)")}</label>
+   <button class="sep-btn ghost" onclick="clearMasterFilters()">Clear Filters</button>
+  </div>
+  <div class="sep-kpis">
+   ${kpi('Total',stats.total,'s')}
+   ${kpi('Completed',stats.done,'t')}
+   ${kpi('Overdue (Due Date)',stats.over,'m')}
+   ${kpi('Critical Priority',all.filter(t=>R.priority(t)==='Critical').length,'r')}
+   ${kpi('High Priority',all.filter(t=>R.priority(t)==='High').length,'o')}
+   ${kpi('Normal Priority',all.filter(t=>R.priority(t)==='Normal').length,'g')}
+  </div>
+  <div class="sep-filters">${filters}</div>
+  <div class="sep-report-center"><h3>📑 Meeting Report Center</h3>
+   <div class="sep-rev-controls" style="margin:0">
+    <label>Report type ${selectHtml('sepReportMode',reportOpts,state.reportMode,"setReportMode(this.value)")}</label>
+    <button id="sepReportPdf" class="sep-btn" onclick="runMasterReport('pdf')">⬇ PDF (A4)</button>
+    <button id="sepReportExcel" class="sep-btn" onclick="runMasterReport('excel')">⬇ Excel</button>
+    <button id="sepReportPrint" class="sep-btn ghost" onclick="runMasterReport('print')">🖨 Print</button>
+   </div>
+   <div style="color:var(--mut);font-size:.85rem;margin-top:7px">Reports include all active tasks, irrespective of screen filters. Priority colors are preserved.</div>
+  </div>
+  <div class="sep-group-summary"><span id="sepResultsCount" role="status">Showing ${vis.length} of ${stats.total} tasks${groupLabel()?' · Grouped by '+groupLabel():''}</span><span class="sep-group-hint">Click the Officer or Section heading to group tasks on screen.</span><button type="button" id="sepClearMasterGroup" class="sep-group-clear" onclick="setMasterGroup('none')" ${groupLabel()?'':'hidden'}>Show ungrouped list</button></div>
+  <div class="sep-table-wrap"><table class="sep-table">
+   <thead><tr><th scope="col">Task ID</th><th scope="col">Priority</th><th scope="col">Task</th>${groupHeader('officer','Officer')}${groupHeader('section','Section')}<th scope="col">Due Date</th><th scope="col">Remaining</th><th scope="col">Status</th></tr></thead>
+   <tbody id="sepMasterRows">${masterTableRows(vis)}</tbody>
+  </table></div>
+ </div>`;
+}
+function updateMasterField(key,value){if(['priorityFilter','sectionFilter','officerFilter','sortMode'].includes(key))state[key]=value;state.page='master';render();}
+function clearMasterFilters(){state.priorityFilter='all';state.sectionFilter='all';state.officerFilter='all';state.filter='all';state.sortMode='priorityDue';state.q='';render();}
+function setReportMode(value){state.reportMode=value;}
+function runMasterReport(type){return window.SEPReports.run(type,state.master,state.reportMode);}
+
 
 function BUCKETS_MAP(b){ return BUCKETS[b]||{l:'All',c:'s',e:'⚪'}; }
 
@@ -299,12 +424,12 @@ function initModal(){
 }
 
 function bind(){
- window.unlock=unlock; window.logout=logout; window.showHome=showHome; window.showSection=showSection; window.showMasterTasks=showMasterTasks; window.refreshAll=refreshAll; window.closeTaskModal=closeTaskModal; window.openTask=openTask; window.openTaskByFilteredIndex=openTaskByFilteredIndex; window.openEditTask=openEditTask; window.openStatusTask=openStatusTask; window.setMasterFilter=setMasterFilter; window.__sepSearchMaster = v => {
+ window.unlock=unlock; window.logout=logout; window.showHome=showHome; window.showSection=showSection; window.showMasterTasks=showMasterTasks; window.refreshAll=refreshAll; window.closeTaskModal=closeTaskModal; window.openTask=openTask; window.openTaskByFilteredIndex=openTaskByFilteredIndex; window.openEditTask=openEditTask; window.openStatusTask=openStatusTask; window.setMasterFilter=setMasterFilter; const legacySearch = v => {
   state.q = String(v || '');
 
   if (state.page !== 'master') return;
 
-  const vis = masterFiltered();
+  const vis = masterFilteredLegacy();
   state.visible = vis;
 
   const tbody = document.querySelector('.sep-table tbody');
@@ -332,6 +457,8 @@ function bind(){
       }).join('')
     : `<tr><td colspan="7"><div class="empty">No tasks match your search/filter.</div></td></tr>`;
 };
+window.updateMasterField=updateMasterField;window.clearMasterFilters=clearMasterFilters;window.setReportMode=setReportMode;window.runMasterReport=runMasterReport;window.setMasterGroup=setMasterGroup;
+ window.__sepSearchMaster = v => {if(!window.SEPReview||!window.SEPReports)return legacySearch(v);state.q=String(v||'');refreshMasterRows();};
  const pw=$('pw'); if(pw) pw.addEventListener('keydown',e=>{ if(e.key==='Enter') unlock(); });
  document.addEventListener('keydown',e=>{ if(e.key==='Escape') closeTaskModal(); });
 }
