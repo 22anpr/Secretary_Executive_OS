@@ -143,10 +143,19 @@ function kpi(label,val,cls){ return `<div class="sep-kpi ${cls||''}"><div class=
 
 function home(){
  const keys=items(); const homeKey=keys.find(k=>/home/i.test(k))||keys[0]||''; const homeItems=state.dashboard.sections?.[homeKey]||[];
- const stats=countTasks(state.master); const alerts=sortTasks(state.master).filter(r=>{ const b=urgency(r).bucket; return b==='over'||b==='crit'; }).slice(0,6);
+ const stats=countTasks(state.master);
+ const ranked=sortTasks(state.master), critical=[], high=[];
+ for(const task of ranked){
+  const bucket=urgency(task).bucket;
+  if(bucket==='crit')critical.push(task);
+  else if(bucket==='high')high.push(task);
+ }
+ // Keep both tiers visible when both have items, while showing at most six cards.
+ const criticalCount=Math.min(critical.length,Math.max(3,6-high.length));
+ const alerts=[...critical.slice(0,criticalCount),...high.slice(0,6-criticalCount)];
  const secCards=keys.map(k=>{ const n=(state.dashboard.sections?.[k]||[]).length; return `<div class="sep-card" onclick='showSection(${JSON.stringify(k)})'><div class="t">${esc(k)}</div><div class="m">${n} item(s)</div><div class="sep-chip primary">Open</div></div>`; }).join('');
  const notes=homeItems.length?homeItems.map((x,i)=>`<div class="sep-list-item"><div class="n">${i+1}</div><div class="t">${esc(x)}</div></div>`).join(''):`<div class="empty">Home section is empty.</div>`;
- const alertCards=alerts.length?alerts.map((r,i)=>{ const u=urgency(r), task=field(r,['कार्य','Task','Title'])||'—', off=field(r,['संबंधित पदाधिकारी','Responsible Officer/Section','Officer','Section'])||'—', no=field(r,['क्रमांक','ID','Sl','Serial','Serial No.'])|| (i+1); return `<div class="alert" onclick="openTask(${i})"><div class="h"><span class="badge ${u.info.c}">${u.info.e} ${u.info.l}</span><span class="badge s">#${esc(no)}</span></div><div class="t">${esc(task)}</div><div class="m"><strong>Officer:</strong> ${esc(off)}<br><strong>Remaining:</strong> ${esc(remaining(u.days))}</div></div>`; }).join(''):`<div class="empty">No critical or overdue items at the moment.</div>`;
+ const alertCards=alerts.length?alerts.map(r=>{ const u=urgency(r), task=field(r,['कार्य','Task','Title'])||'—', off=field(r,['संबंधित पदाधिकारी','Responsible Officer/Section','Officer','Section'])||'—', no=taskIdOf(r)||'—'; return `<div class="alert" onclick="openTask(${state.master.indexOf(r)})" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();openTask(${state.master.indexOf(r)});}" role="button" tabindex="0"><div class="h"><span class="badge ${u.info.c}">${u.info.e} ${u.info.l}</span><span class="badge s">#${esc(no)}</span></div><div class="t">${esc(task)}</div><div class="m"><strong>Officer:</strong> ${esc(off)}<br><strong>Remaining:</strong> ${esc(remaining(u.days))}</div></div>`; }).join(''):`<div class="empty">No open Critical or High tasks due in the next 14 days.</div>`;
  $('content').innerHTML=`
   <div class="sep-hero">
    <h2>${esc(greet())}</h2>
