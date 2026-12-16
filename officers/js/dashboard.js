@@ -2,7 +2,7 @@
 'use strict';
 
 const API = 'https://script.google.com/macros/s/AKfycbzUsKjvq40h3Fowvz8UzqR3hRhY8q0TfF4jvn9c3G1rxFlGyB9J_oYEIxrlmW0cSSLxIw/exec';
-const state={dashboard:{settings:{},sections:{}},master:[],page:'home',q:'',filter:'all',priorityFilter:'all',sectionFilter:'all',officerFilter:'all',sortMode:'priorityDue',reportMode:'priority',timer:null,visible:[],selected:null};
+const state={dashboard:{settings:{},sections:{}},master:[],page:'home',q:'',filter:'all',priorityFilter:'all',sectionFilter:'all',officerFilter:'all',sortMode:'priorityDue',groupMode:'none',reportMode:'priority',timer:null,visible:[],selected:null};
 const BUCKETS = {
   done:  { l:'Completed', c:'t', e:'✅' },
   over:  { l:'Overdue',  c:'m', e:'🟤' },
@@ -63,6 +63,7 @@ nav button.sep-logout{background:#fff6f6;color:var(--r);border-color:#ffd0d5}
 .sep-filter.active{background:linear-gradient(135deg,var(--p),var(--p2));color:#fff;border-color:transparent}
 .sep-table-wrap{overflow:auto;border:1px solid var(--bd);border-radius:18px;background:#fff;box-shadow:var(--sh2)}
 .sep-table{width:100%;min-width:980px;border-collapse:separate;border-spacing:0}
+.sep-group-toggle{border:0;border-radius:6px;background:transparent;color:inherit;font:inherit;text-align:left;letter-spacing:inherit;text-transform:inherit;cursor:pointer;white-space:nowrap;padding:4px 5px;margin:-4px -5px}.sep-group-toggle:hover,.sep-group-toggle[aria-pressed="true"]{background:#e6eefc}.sep-group-toggle:focus-visible,.sep-group-clear:focus-visible{outline:2px solid #1264c7;outline-offset:2px}.sep-group-arrow{font-size:.84em;margin-left:.3em}.sep-table tbody .sep-group-row{cursor:default}.sep-table .sep-group-row th{padding:9px 12px;background:#eaf1fd;color:var(--p);text-align:left;border-block:1px solid #c9d8ef}.sep-group-count{font-size:.82em;color:#425b82;margin-left:.65em;font-weight:600}.sep-group-summary{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin:10px 0 12px;color:var(--mut);font-weight:700}.sep-group-hint{font-size:.88rem;font-weight:400}.sep-group-clear{border:1px solid var(--bd);border-radius:999px;background:#fff;color:var(--p);font:inherit;font-size:.83rem;padding:4px 9px;cursor:pointer}.sep-group-clear[hidden]{display:none}
 .sep-table thead th{position:sticky;top:0;background:#f8fbff;color:var(--p);font-size:.88rem;text-transform:uppercase;letter-spacing:.07em;padding:14px 12px;border-bottom:1px solid var(--bd);z-index:2;text-align:left}
 .sep-table tbody td{padding:13px 12px;border-bottom:1px solid #edf2f8;vertical-align:top}
 .sep-table tbody tr{cursor:pointer;transition:background .15s ease}
@@ -189,17 +190,52 @@ function masterFiltered(){
  if(state.q){const q=state.q.toLowerCase();rows=rows.filter(t=>JSON.stringify(t).toLowerCase().includes(q));}
  return R.sort(rows,state.sortMode);
 }
-function masterRowsHTML(rows){
+function masterRowsHTML(rows,offset=0){
  const R=window.SEPReview;
  return rows.length?rows.map((t,i)=>{
   const u=urgency(t),p=R.priority(t),cl='pri-'+p.toLowerCase();
   const sta=R.status(t),isDone=sta.toLowerCase()==='completed';
-  return '<tr class="priority-'+p.toLowerCase()+'" onclick="openTaskByFilteredIndex('+i+')">'+
-   '<td>'+esc(R.id(t)||String(i+1))+'</td><td><span class="badge '+cl+'">'+esc(p)+'</span></td>'+
+  return '<tr class="priority-'+p.toLowerCase()+'" onclick="openTaskByFilteredIndex('+(offset+i)+')">'+
+   '<td>'+esc(R.id(t)||String(offset+i+1))+'</td><td><span class="badge '+cl+'">'+esc(p)+'</span></td>'+
    '<td>'+esc(R.text(t)||'—')+'</td><td>'+esc(R.officer(t))+'</td><td>'+esc(R.section(t))+'</td>'+
    '<td>'+esc(R.fmtDate(R.due(t)))+'</td><td>'+esc(remaining(u.days,isDone))+'</td>'+
    '<td><span class="badge '+(isDone?'t':'s')+'">'+esc(sta)+'</span></td></tr>';
  }).join(''):'<tr><td colspan="8"><div class="empty">No tasks match your search/filter.</div></td></tr>';
+}
+function masterTableRows(rows){
+ const mode=state.groupMode;
+ if(mode==='none'||!rows.length){state.visible=rows;return masterRowsHTML(rows);}
+ const groups=new Map(),R=window.SEPReview;
+ const key=mode==='section'?R.section:R.officer;
+ for(const task of rows){const label=key(task);if(!groups.has(label))groups.set(label,[]);groups.get(label).push(task);}
+ const names=[...groups.keys()].sort(mode==='section'?R.compareSection:(a,b)=>a.localeCompare(b,'en',{numeric:true}));
+ state.visible=[];
+ return names.map(name=>{
+  const tasks=groups.get(name),offset=state.visible.length;
+  state.visible.push(...tasks);
+  return '<tr class="sep-group-row"><th colspan="8" scope="row">'+esc(name)+' <span class="sep-group-count">'+tasks.length+(tasks.length===1?' task':' tasks')+'</span></th></tr>'+masterRowsHTML(tasks,offset);
+ }).join('');
+}
+function groupLabel(){return state.groupMode==='section'?'Section':state.groupMode==='officer'?'Officer':'';}
+function groupHeader(mode,label){
+ const pressed=state.groupMode===mode;
+ return '<th scope="col"><button type="button" class="sep-group-toggle" data-group-mode="'+mode+'" onclick="setMasterGroup(\''+mode+'\')" aria-pressed="'+pressed+'" aria-controls="sepMasterRows" title="Group tasks by '+label+'">'+label+'<span class="sep-group-arrow" aria-hidden="true">▤</span></button></th>';
+}
+function refreshMasterRows(){
+ if(state.page!=='master')return;
+ const vis=masterFiltered(),label=groupLabel(),body=$('sepMasterRows');
+ if(body)body.innerHTML=masterTableRows(vis);
+ const count=$('sepResultsCount');
+ if(count)count.textContent='Showing '+vis.length+' of '+state.master.length+' tasks'+(label?' · Grouped by '+label:'');
+ const clear=$('sepClearMasterGroup');
+ if(clear)clear.hidden=!label;
+ document.querySelectorAll('[data-group-mode]').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.groupMode===state.groupMode)));
+}
+function setMasterGroup(mode){
+ if(!['none','section','officer'].includes(mode))return;
+ state.groupMode=state.groupMode===mode?'none':mode;
+ refreshMasterRows();
+ if(mode==='none')document.querySelector('[data-group-mode="section"]')?.focus();
 }
 function selectHtml(id,options,current,handler){
  return '<select id="'+id+'" aria-label="'+esc(id)+'" onchange="'+handler+'">'+options.map(([v,label])=>'<option value="'+esc(v)+'" '+(v===current?'selected':'')+'>'+esc(label)+'</option>').join('')+'</select>';
@@ -250,10 +286,10 @@ function master(){
    </div>
    <div style="color:var(--mut);font-size:.85rem;margin-top:7px">Reports include all active tasks, irrespective of screen filters. Priority colors are preserved.<div class="sep-actions"><button class="sep-btn ghost" onclick="SEPArchive.manager()">🗃 Archived Tasks / Restore (OSD)</button></div></div>
   </div>
-  <div id="sepResultsCount" style="margin:10px 0 12px;color:var(--mut);font-weight:700">Showing ${vis.length} of ${stats.total} tasks</div>
+  <div class="sep-group-summary"><span id="sepResultsCount" role="status">Showing ${vis.length} of ${stats.total} tasks${groupLabel()?' · Grouped by '+groupLabel():''}</span><span class="sep-group-hint">Click the Officer or Section heading to group tasks on screen.</span><button type="button" id="sepClearMasterGroup" class="sep-group-clear" onclick="setMasterGroup('none')" ${groupLabel()?'':'hidden'}>Show ungrouped list</button></div>
   <div class="sep-table-wrap"><table class="sep-table">
-   <thead><tr><th>Task ID</th><th>Priority</th><th>Task</th><th>Officer</th><th>Section</th><th>Due Date</th><th>Remaining</th><th>Status</th></tr></thead>
-   <tbody>${masterRowsHTML(vis)}</tbody>
+   <thead><tr><th scope="col">Task ID</th><th scope="col">Priority</th><th scope="col">Task</th>${groupHeader('officer','Officer')}${groupHeader('section','Section')}<th scope="col">Due Date</th><th scope="col">Remaining</th><th scope="col">Status</th></tr></thead>
+   <tbody id="sepMasterRows">${masterTableRows(vis)}</tbody>
   </table></div>
  </div>`;
 }
@@ -376,17 +412,10 @@ function initModal(){
 }
 
 function bind(){
- window.logout=logout; window.showHome=showHome; window.showSection=showSection; window.showMasterTasks=showMasterTasks; window.refreshAll=refreshAll; window.closeTaskModal=closeTaskModal; window.openTask=openTask; window.openTaskByFilteredIndex=openTaskByFilteredIndex; window.openEditTask=openEditTask; window.openStatusTask=openStatusTask; window.setMasterFilter=setMasterFilter; window.downloadMasterTaskPdf=downloadMasterTaskPdfOld; window.showArchiveDialog=showArchiveDialog; window.closeArchiveDialog=closeArchiveDialog; window.updateMasterField=updateMasterField; window.clearMasterFilters=clearMasterFilters; window.setReportMode=setReportMode; window.runMasterReport=runMasterReport; window.__sepSearchMaster = v => {
+ window.logout=logout; window.showHome=showHome; window.showSection=showSection; window.showMasterTasks=showMasterTasks; window.refreshAll=refreshAll; window.closeTaskModal=closeTaskModal; window.openTask=openTask; window.openTaskByFilteredIndex=openTaskByFilteredIndex; window.openEditTask=openEditTask; window.openStatusTask=openStatusTask; window.setMasterFilter=setMasterFilter; window.downloadMasterTaskPdf=downloadMasterTaskPdfOld; window.showArchiveDialog=showArchiveDialog; window.closeArchiveDialog=closeArchiveDialog; window.updateMasterField=updateMasterField; window.clearMasterFilters=clearMasterFilters; window.setReportMode=setReportMode; window.runMasterReport=runMasterReport; window.setMasterGroup=setMasterGroup; window.__sepSearchMaster = v => {
   state.q = String(v || '');
 
-  if (state.page !== 'master') return;
-
-  const vis=masterFiltered();state.visible=vis;
-  const tbody=document.querySelector('.sep-table tbody');
-  if(tbody)tbody.innerHTML=masterRowsHTML(vis);
-  const count=document.getElementById('sepResultsCount');
-  if(count)count.textContent='Showing '+vis.length+' of '+state.master.length+' tasks';
-
+  refreshMasterRows();
 
 };
  window.addEventListener('sep:tasksChanged',async()=>{try{await loadData();closeTaskModal();state.page='master';render();}catch(e){console.error(e);alert('Task changed. Please refresh.');}});

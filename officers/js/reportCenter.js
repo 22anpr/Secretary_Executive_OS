@@ -69,17 +69,61 @@ function busy(on,which){
 }
 async function pdf(tasks,mode='priority'){
  const m=model(tasks,mode);if(typeof global.html2pdf!=='function')throw Error('PDF library unavailable');
- const host=document.createElement('div');host.style.cssText='position:absolute;left:0;top:0;z-index:10000;pointer-events:none;background:#fff';
- const sheet=document.createElement('div');sheet.className='report';sheet.innerHTML='<style>'+CSS+'</style>'+innerHTML(m);
- host.appendChild(sheet);document.body.appendChild(host);
+ const host=document.createElement('div');
+ host.style.cssText='position:fixed;left:-200vw;top:0;pointer-events:none;background:#fff';
+ host.setAttribute('aria-hidden','true');
+ document.body.appendChild(host);
+ const opt={margin:[9,10,14,10],image:{type:'jpeg',quality:.97},
+  html2canvas:{scale:1.8,useCORS:true,backgroundColor:'#ffffff',scrollX:0,scrollY:0},
+  jsPDF:{unit:'mm',format:'a4',orientation:'landscape'},pagebreak:{mode:[]}};
+ const pages=[];let sheet=null,body=null,rows=0,lastGroup=null;
+ function newPage(){
+  sheet=document.createElement('div');sheet.className='report';
+  sheet.style.cssText='width:277mm;display:flow-root';
+  sheet.innerHTML='<style>'+CSS.replace('*{box-sizing:border-box}', '.report,.report *{box-sizing:border-box}')+'</style>'+innerHTML({...m,groups:[]});
+  host.appendChild(sheet);pages.push(sheet);body=sheet.querySelector('tbody');rows=0;lastGroup=null;
+ }
+ function place(group,item){
+  const showLabel=m.mode!=='priority'&&lastGroup!==group;
+  const previous=body.childElementCount;
+  if(showLabel){
+   const tr=document.createElement('tr');tr.className='group';
+   const td=tr.insertCell();td.colSpan=8;
+   td.textContent=group.name+(rows===0&&pages.length>1&&body.dataset.continuedGroup===group.name?' (continued)':'')+' — '+group.items.length+' task(s)';
+   body.appendChild(tr);
+  }
+  const tr=document.createElement('tr');tr.className='p-'+item.priority.toLowerCase();
+  [item.serial,item.id,item.task,item.officer,item.section,item.priority,item.status,item.due].forEach((v,i)=>{
+   const td=tr.insertCell();td.textContent=v;if(i===5)td.className='prio';
+  });
+  body.appendChild(tr);
+  if(rows&&sheet.getBoundingClientRect().height>sheet.getBoundingClientRect().width*182/277){
+   const continued=lastGroup===group;
+   while(body.childElementCount>previous)body.lastElementChild.remove();
+   newPage();if(continued)body.dataset.continuedGroup=group.name;
+   place(group,item);return;
+  }
+  rows++;lastGroup=group;
+ }
  try{
-  await global.html2pdf().set({margin:[9,10,14,10],filename:fileName(m,'pdf'),image:{type:'jpeg',quality:.96},
-   html2canvas:{scale:1.7,useCORS:true,backgroundColor:'#ffffff'},
-   jsPDF:{unit:'mm',format:'a4',orientation:'landscape'},pagebreak:{mode:['css','legacy'],avoid:['tr']}})
-   .from(sheet).toPdf().get('pdf').then(doc=>{
-     const count=doc.internal.getNumberOfPages();
-     for(let p=1;p<=count;p++){doc.setPage(p);doc.setTextColor(90,105,125);doc.setFontSize(8);doc.text('Page '+p+' of '+count,285,202,{align:'right'});}
-   }).save();
+  newPage();if(document.fonts&&document.fonts.ready)await document.fonts.ready;
+  for(const g of m.groups)for(const item of g.items)place(g,item);
+  const seed=document.createElement('canvas');seed.width=2;seed.height=1;
+  const ctx=seed.getContext('2d');ctx.fillStyle='#fff';ctx.fillRect(0,0,2,1);
+  const doc=await global.html2pdf().set(opt).from(seed,'canvas').toPdf().get('pdf');
+  const pw=doc.internal.pageSize.getWidth(),ph=doc.internal.pageSize.getHeight();
+  for(const page of pages){
+   const canvas=await global.html2pdf().set(opt).from(page).toCanvas().get('canvas');
+   if(!canvas.width||!canvas.height)throw Error('Report page did not render');
+   const ratio=Math.min((pw-20)/canvas.width,(ph-24)/canvas.height);
+   const width=canvas.width*ratio,height=canvas.height*ratio;
+   doc.addPage();doc.addImage(canvas.toDataURL('image/jpeg',.97),'JPEG',(pw-width)/2,9,width,height);
+   canvas.width=canvas.height=1;
+  }
+  doc.deletePage(1);
+  const count=doc.internal.getNumberOfPages();
+  for(let p=1;p<=count;p++){doc.setPage(p);doc.setTextColor(90,105,125);doc.setFontSize(8);doc.text('Page '+p+' of '+count,pw-10,ph-8,{align:'right'});}
+  doc.save(fileName(m,'pdf'));
  }finally{host.remove();}
 }
 async function excel(tasks,mode='priority'){
