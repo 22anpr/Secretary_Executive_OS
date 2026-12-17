@@ -67,7 +67,7 @@ function busy(on,which){
  const list=['sepReportPdf','sepReportExcel','sepReportPrint'];
  list.forEach(id=>{const el=document.getElementById(id);if(el){el.disabled=on;if(!el.dataset.label)el.dataset.label=el.textContent;el.textContent=on&&id===which?'Generating…':el.dataset.label;}});
 }
-async function pdf(tasks,mode='priority'){
+async function pdf(tasks,mode='priority',preview=false){
  const m=model(tasks,mode);if(typeof global.html2pdf!=='function')throw Error('PDF library unavailable');
  const host=document.createElement('div');
  host.style.cssText='position:fixed;left:-200vw;top:0;pointer-events:none;background:#fff';
@@ -123,6 +123,7 @@ async function pdf(tasks,mode='priority'){
   doc.deletePage(1);
   const count=doc.internal.getNumberOfPages();
   for(let p=1;p<=count;p++){doc.setPage(p);doc.setTextColor(90,105,125);doc.setFontSize(8);doc.text('Page '+p+' of '+count,pw-10,ph-8,{align:'right'});}
+  if(preview)return doc.output('blob');
   doc.save(fileName(m,'pdf'));
  }finally{host.remove();}
 }
@@ -166,21 +167,44 @@ async function excel(tasks,mode='priority'){
  a.href=url;a.download=fileName(m,'xlsx');document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),10000);
  return buffer;
 }
-function print(tasks,mode='priority'){
- const doc=buildDoc(model(tasks,mode));
- const frame=document.createElement('iframe');
- frame.style.cssText='position:fixed;left:-9999px;width:1px;height:1px;opacity:0';
- document.body.appendChild(frame);
- frame.onload=()=>{try{frame.contentWindow.focus();frame.contentWindow.print();}catch(e){console.error(e);}setTimeout(()=>frame.remove(),120000);};
- frame.contentDocument.open();frame.contentDocument.write(doc);frame.contentDocument.close();
- return doc;
+async function print(tasks,mode='priority'){
+ const popup=global.open('','_blank');
+ if(!popup)throw Error('Your browser blocked the print tab. Allow pop-ups for this dashboard, or choose PDF and print the downloaded file.');
+ try{
+  // A Google Sites frame cannot open a native print dialog. Show the
+  // paginated report in the browser's PDF viewer in a top-level tab.
+  popup.opener=null;
+  popup.document.title='Preparing print preview';
+  popup.document.body.textContent='Preparing your report for printing…';
+  const blob=await pdf(tasks,mode,true);
+  if(popup.closed)throw Error('The preview tab was closed. Click Print to try again.');
+  const url=global.URL.createObjectURL(blob);
+  try{popup.location.replace(url);}
+  catch(error){global.URL.revokeObjectURL(url);throw error;}
+  // Keep the URL alive while the PDF viewer is open.
+  const cleanup=global.setInterval(()=>{
+   if(popup.closed){global.clearInterval(cleanup);global.URL.revokeObjectURL(url);}
+  },15000);
+ }catch(error){if(!popup.closed)popup.close();throw error;}
+}
+function printStatus(message){
+ const button=document.getElementById('sepReportPrint');
+ if(!button)return;
+ let note=document.getElementById('sepPrintStatus');
+ if(!note){
+  note=document.createElement('div');
+  note.id='sepPrintStatus';note.setAttribute('role','status');
+  note.style.cssText='flex-basis:100%;font-size:0.85rem;margin-top:4px';
+  button.parentElement.appendChild(note);
+ }
+ note.textContent=message;
 }
 async function run(type,tasks,mode){
  const id='sepReport'+type[0].toUpperCase()+type.slice(1),el=document.getElementById(id);
  if(el&&el.disabled)return;
  busy(true,id);
- try{if(type==='pdf')await pdf(tasks,mode);else if(type==='excel')await excel(tasks,mode);else if(type==='print')print(tasks,mode);}
- catch(e){console.error('Report generation failed',e);alert('Report could not be generated: '+(e.message||e));}
+ try{if(type==='pdf')await pdf(tasks,mode);else if(type==='excel')await excel(tasks,mode);else if(type==='print'){printStatus('Preparing print preview…');await print(tasks,mode);printStatus('Preview opened in a new tab. Use the PDF viewer’s Print button.');}}
+ catch(e){console.error('Report generation failed',e);if(type==='print')printStatus(e.message||'Print preview could not open. Choose PDF and print the downloaded file.');else alert('Report could not be generated: '+(e.message||e));}
  finally{busy(false,id);}
 }
 global.SEPReports={model,buildDoc,pdf,excel,print,run,HEADER};
